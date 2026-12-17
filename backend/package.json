@@ -1,0 +1,13 @@
+{
+  "name": "suro-bharati-pms-backend",
+  "version": "1.0.0",
+  "description": "Node + Express In-Memory Backend for Suro Bharati Sangeet Kala Kendra PMS",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2"
+  }
+}
