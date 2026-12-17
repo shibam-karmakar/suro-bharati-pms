@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import initialData from "../../backend/data.json";
 import Sidebar from "./components/Sidebar";
 import Header from "./components/Header";
 import Dashboard from "./components/Dashboard";
@@ -11,17 +11,45 @@ import TeamUpdates from "./components/TeamUpdates";
 import Documents from "./components/Documents";
 import SystemGuide from "./components/SystemGuide";
 
-const API = "http://localhost:5000/api";
+const STORAGE_KEY = "suro-bharati-pms-data-v1";
+
+const TEAM_MEMBERS = [
+  { id: "m1", name: "Ananya Sen", role: "Cultural Secretary & Vocal Faculty" },
+  { id: "m2", name: "Debashish Roy", role: "Senior Tabla & Percussion Guru" },
+  { id: "m3", name: "Priya Chatterjee", role: "Examination Controller" },
+  { id: "m4", name: "Soumya Ghosh", role: "Stage & Acoustic Coordinator" },
+  { id: "m5", name: "Ritwik Das", role: "Admin & Digital Portal Lead" },
+];
+
+function loadData() {
+  const savedData = window.localStorage.getItem(STORAGE_KEY);
+  return savedData ? { ...initialData, ...JSON.parse(savedData) } : initialData;
+}
+
+function createId(prefix) {
+  return `${prefix}${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function currentTimestamp() {
+  const now = new Date();
+  const date = now.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  const time = now.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${date}, ${time}`;
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const [projects, setProjects] = useState([]);
-  const [tasks, setTasks] = useState([]);
-  const [updates, setUpdates] = useState([]);
-  const [documents, setDocuments] = useState([]);
-  const [teamMembers, setTeamMembers] = useState([]);
+  const [data, setData] = useState(loadData);
+  const { projects, tasks, updates, documents } = data;
+  const teamMembers = TEAM_MEMBERS;
 
   const [selectedProjectFilter, setSelectedProjectFilter] = useState("ALL");
   const [showProjectModal, setShowProjectModal] = useState(false);
@@ -34,30 +62,19 @@ export default function App() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchAll = async () => {
-    try {
-      const res = await axios.get(`${API}/bootstrap`);
-      setProjects(res.data.projects);
-      setTasks(res.data.tasks);
-      setUpdates(res.data.updates);
-      setDocuments(res.data.documents);
-      setTeamMembers(res.data.teamMembers);
-    } catch (err) {
-      console.error("Backend connection error:", err);
-    }
-  };
-
   useEffect(() => {
-    fetchAll();
-  }, []);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }, [data]);
 
-  const handleSaveProject = async (proj) => {
-    await axios.post(`${API}/projects`, proj);
-    fetchAll();
+  const handleSaveProject = (proj) => {
+    setData((current) => ({
+      ...current,
+      projects: [...current.projects, { id: createId("p"), ...proj }],
+    }));
     notify(`Project "${proj.name}" created!`);
   };
 
-  const handleDeleteProject = async (projectId) => {
+  const handleDeleteProject = (projectId) => {
     if (
       !window.confirm(
         "Are you sure you want to delete this project and its linked tasks, updates, and documents?",
@@ -65,52 +82,76 @@ export default function App() {
     ) {
       return;
     }
-    await axios.delete(`${API}/projects/${projectId}`);
+    setData((current) => ({
+      ...current,
+      projects: current.projects.filter((project) => project.id !== projectId),
+      tasks: current.tasks.filter((task) => task.projectId !== projectId),
+      updates: current.updates.filter((update) => update.projectId !== projectId),
+      documents: current.documents.filter((document) => document.projectId !== projectId),
+    }));
     if (selectedProjectFilter === projectId) {
       setSelectedProjectFilter("ALL");
     }
-    fetchAll();
     notify("Project deleted!");
   };
 
-  const handleSaveTask = async (taskData) => {
+  const handleSaveTask = (taskData) => {
     if (taskData.id) {
-      await axios.put(`${API}/tasks/${taskData.id}`, taskData);
+      setData((current) => ({
+        ...current,
+        tasks: current.tasks.map((task) =>
+          task.id === taskData.id ? { ...task, ...taskData } : task,
+        ),
+      }));
       notify("Task updated successfully!");
     } else {
-      await axios.post(`${API}/tasks`, taskData);
+      setData((current) => ({
+        ...current,
+        tasks: [{ id: createId("t"), ...taskData }, ...current.tasks],
+      }));
       notify(`Task assigned to ${taskData.assignee}!`);
     }
-    fetchAll();
   };
 
-  const handleStatusChange = async (taskId, status) => {
-    await axios.put(`${API}/tasks/${taskId}`, { status });
-    fetchAll();
+  const handleStatusChange = (taskId, status) => {
+    setData((current) => ({
+      ...current,
+      tasks: current.tasks.map((task) =>
+        task.id === taskId ? { ...task, status } : task,
+      ),
+    }));
     notify(`Task moved to "${status}"`);
   };
 
-  const handleDeleteTask = async (taskId) => {
-    await axios.delete(`${API}/tasks/${taskId}`);
-    fetchAll();
+  const handleDeleteTask = (taskId) => {
+    setData((current) => ({
+      ...current,
+      tasks: current.tasks.filter((task) => task.id !== taskId),
+    }));
     notify("Task removed");
   };
 
-  const handlePostUpdate = async (upd) => {
-    await axios.post(`${API}/updates`, upd);
-    fetchAll();
+  const handlePostUpdate = (upd) => {
+    setData((current) => ({
+      ...current,
+      updates: [{ id: createId("u"), timestamp: currentTimestamp(), ...upd }, ...current.updates],
+    }));
     notify("Team progress update published!");
   };
 
-  const handleAddDocument = async (doc) => {
-    await axios.post(`${API}/documents`, doc);
-    fetchAll();
+  const handleAddDocument = (doc) => {
+    setData((current) => ({
+      ...current,
+      documents: [
+        { id: createId("d"), date: new Date().toISOString().slice(0, 10), ...doc },
+        ...current.documents,
+      ],
+    }));
     notify("Document added to repository!");
   };
 
-  const handleReset = async () => {
-    await axios.post(`${API}/reset`);
-    fetchAll();
+  const handleReset = () => {
+    setData(initialData);
     notify("Sample data restored!");
   };
 
